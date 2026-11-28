@@ -1,6 +1,6 @@
-"""Trainer Hill BFF API client (tools.trainerhill.com).
+"""Trainer Hill BFF API client (www.trainerhill.com; was tools.trainerhill.com until 2026-11).
 
-The new `tools.trainerhill.com` dashboards are a Next.js app over a public JSON
+The `www.trainerhill.com` dashboards are a Next.js app over a public JSON
 API -- no login, no Playwright, no CSV-export scraping. Endpoint reference and
 verified filter semantics live in `tasks/trainerhill-api.md`.
 
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import requests
 
-BASE = 'https://tools.trainerhill.com/api/v1/bff'
+BASE = 'https://www.trainerhill.com/api/v1/bff'
 
 # Client defaults, read off the dashboard bundle. `format` is upper case here
 # (the old /meta CSV export used lower case); `tie_value` 1/3 matches the

@@ -1,4 +1,7 @@
-# Trainer Hill BFF API (tools.trainerhill.com)
+# Trainer Hill BFF API (www.trainerhill.com)
+
+> 2026-11-28: the API moved from `tools.trainerhill.com` to `www.trainerhill.com` (same paths, same queries);
+> the old host answers every query with an HTML 404.
 
 Discovered 2026-09-03. The new `tools.trainerhill.com` dashboards are a Next.js app backed by a
 **public JSON API** — no Playwright, no CSV export scraping, no login.
@@ -8,11 +11,11 @@ Discovered 2026-09-03. The new `tools.trainerhill.com` dashboards are a Next.js 
 Anonymous session, two calls:
 
 ```
-GET  https://tools.trainerhill.com/api/v1/bff/session
+GET  https://www.trainerhill.com/api/v1/bff/session
      -> {"authenticated": true, "csrf_token": "..."}
      Set-Cookie: th_bff_session (HttpOnly), th_bff_csrf   [Max-Age 28800 = 8h]
 
-POST https://tools.trainerhill.com/api/v1/bff/queries/<query_name>
+POST https://www.trainerhill.com/api/v1/bff/queries/<query_name>
      Cookie: th_bff_session=...; th_bff_csrf=...
      X-CSRF-Token: <csrf_token>
      Content-Type: application/json
