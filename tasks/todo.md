@@ -1512,3 +1512,12 @@ has no repo-level identity and the global one is a work email.
   system-wide, and the throwaway staging repo has no `.gitattributes`). `deploy_pages.py` now sets
   `core.autocrlf=false` there; after redeploy the live sha256 of both files equals the local build.
 - Not automatic: the page is a snapshot. Refresh = notebook -> build_phone_matchups -> build_site -> preflight -> deploy.
+
+## Data refresh + Trainer Hill host move (2026-11-28)
+- [x] Refresh failed: every Trainer Hill query returned an HTML 404. Their dashboard's own requests showed the API
+      moved from `tools.trainerhill.com` to `www.trainerhill.com` (same paths and queries). `th_api.BASE` updated.
+- [x] Archetype map re-pulled (old cache kept as `data/deck-archetypes.json.bak.2026-11-28`): 49 archetypes / 58 decks
+- [x] Rebuilt on window 2026-10-29..11-28; preflight passed; deployed; live sha256 of both pages equals the build;
+      live page loads with no console errors and shows "Data through 28 Nov 2026"
+- Note: Regional Championship Stuttgart is dated 11-28, so it may have been mid-event at fetch time. Its standings
+  are used but not cached, so the next refresh picks up the final results.
