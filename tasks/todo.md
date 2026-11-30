@@ -1503,7 +1503,7 @@ scan clean on the staged blobs. Excluded `scripts/_limitless/` (saved third-part
 has no repo-level identity and the global one is a work email.
 
 ### Go-live (2026-11-12)
-- Commits authored as `4510586+Zephyr-Rising@users.noreply.github.com` (repo-local config; the global identity is a
+- Commits authored with the Zephyr-Rising GitHub no-reply address (repo-local config; the global identity is a
   work email). Repo created and pushed with the Zephyr-Rising token in the command's env only.
 - Rebuilt on fresh data (through 12 Nov 2026) before deploying; preflight passed on that `dist/`.
 - Live: both URLs 200, title and date correct, headless Chromium at 1400/390 px with no console errors and no
@@ -1521,3 +1521,38 @@ has no repo-level identity and the global one is a work email.
       live page loads with no console errors and shows "Data through 28 Nov 2026"
 - Note: Regional Championship Stuttgart is dated 11-28, so it may have been mid-event at fetch time. Its standings
   are used but not cached, so the next refresh picks up the final results.
+
+## 13. Limitless Pokemon icons on decks (2026-11-29)
+
+Goal: every deck (and deck family) shows its Limitless sprite(s) where it is named, so decks are recognisable at a
+glance. Display only: no analysis number may change.
+
+### Design
+- Icons per deck come from Trainer Hill's own `deck_icons` (already in every cached `meta_matchups` /
+  `deck_archetype_breakdown` response), never a hand-made list. A family borrows its most-played member's icons.
+- Sprites: `r2.limitlesstcg.net/pokemon/gen9/<name>.png`, cached in `data/phone/sprites`, shipped once as
+  `dist/sprites/*.png` and referenced relatively (inlining per figure would add tens of MB). A sprite Limitless
+  lacks (`substitute`) is dropped at build time and listed, so no broken-image glyph.
+- Shared `scripts/deck_icons.py` (icon parsing, sprite cache, figure decoration); the phone builder uses it too.
+- Charts: one call in cell 17's figure loop tags each deck axis (`layout.meta`) and reserves room beside its tick
+  labels; a small page script draws the sprites into that room after every redraw, in pixels, so they track
+  resize, tab switches and the Source / Raw toggles. Scatter text labels and hovers stay text.
+- HTML tables / lists / script-built tabs (Compare, Simulator): plain `<img>` before the name.
+
+### Steps
+- [x] Notebook backup `.bak.icons`; pinned baseline build (end 2026-11-28, scratch ledger) in `out/icons-baseline`
+- [x] `scripts/diff_builds.py`: durable diff harness (frames, figure data, payloads, tab text; images excluded),
+      proven able to fail (self-compare passes; one changed customdata value is caught)
+- [x] `scripts/deck_icons.py` + `test_deck_icons.py`; phone builder switched to it (output byte-identical)
+- [x] Prototype: Overview table + every outer deck axis (48 of 150 charts: bars, heatmaps, dumbbells, Swiss Sim);
+      58/58 decks have icons (63 sprites). Diff vs baseline identical outside the icon keys. Checked at 1400 / 390 px.
+      Found + fixed: inner axes between subplots (Swiss Sim's right panel) are skipped -- pushing their labels
+      would overlap the neighbouring panel; column icons anchored to the axis side.
+- [x] Checked in: user chose "deploy as is" (Meta Roles / Track Record lists, Compare, Simulator and the deck
+      profile panel stay text for now)
+- [ ] (later, if wanted) icons in the remaining HTML lists and script-built tabs
+- [x] Preflight: `[sprites]` every referenced sprite is a real PNG in dist/sprites; any HTTP 4xx fails; every visible
+      deck-icon chart drew icons and no `<img>` failed, on all 114 tab views. Negative controls: a deleted sprite
+      fails `[sprites]`; a page whose icons never attach fails on every one of the 54 icon views
+- [x] Diff vs baseline clean (150 figures, 20 payloads, snapshot; only icon layout keys differ); tests pass;
+      production build (through 2026-11-29, 65 sprites / 59 decks), preflight passed; deployed

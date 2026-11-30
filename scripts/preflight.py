@@ -132,7 +132,13 @@ TAB_STATE = """() => {
   const plots = [...tab.querySelectorAll('.js-plotly-plot')].filter(visible);
   const empty = plots.filter(p => !p.querySelector('.main-svg') || p.getBoundingClientRect().height < 40);
   const tables = [...tab.querySelectorAll('table')].filter(visible);
+  // deck sprites: every visible chart tagged with deckIcons must have drawn some, and no
+  // <img> sprite may have failed to decode (lazy ones not yet fetched are not counted)
+  const tagged = plots.filter(p => p.layout && p.layout.meta && p.layout.meta.deckIcons);
+  const noIcons = tagged.filter(p => !p.querySelector('g.deck-icons image')).length;
+  const brokenImgs = [...tab.querySelectorAll('img.deck-ico')].filter(i => i.complete && i.naturalWidth === 0).length;
   return {id: tab.id, plots: plots.length, empty: empty.length, tables: tables.length,
+          tagged: tagged.length, noIcons, brokenImgs,
           text: tab.innerText.trim().length,
           scroll: document.documentElement.scrollWidth, width: window.innerWidth};
 }"""
@@ -147,6 +153,7 @@ def browser_checks(base):
         console = []
         page.on('console', lambda m: console.append((m.type, m.text)) if m.type in ('error', 'warning') else None)
         page.on('pageerror', lambda e: console.append(('pageerror', str(e))))
+        page.on('response', lambda r: console.append(('error', f'HTTP {r.status} {r.url}')) if r.status >= 400 else None)
         load(page, base + '/index.html')
 
         # positive control: the listener above must see an error logged by the page
@@ -158,7 +165,7 @@ def browser_checks(base):
 
         tabs = page.eval_on_selector_all('.tab-btn', 'b => b.map(x => [x.dataset.tab, x.dataset.slug, x.textContent])')
         sources = page.eval_on_selector_all('#platform-select option:not([disabled])', 'o => o.map(x => x.value)')
-        checked = 0
+        checked = icon_views = 0
         for src in sources:
             page.select_option('#platform-select', src)
             for raw in (False, True):
@@ -175,8 +182,16 @@ def browser_checks(base):
                         problems.append(f'{where}: {st["empty"]} of {st["plots"]} plots empty')
                     if st['plots'] + st['tables'] == 0 or st['text'] < 20:
                         problems.append(f'{where}: no plot, table or text')
+                    if st['noIcons']:
+                        problems.append(f'{where}: {st["noIcons"]} of {st["tagged"]} deck-icon charts drew no icons')
+                    if st['brokenImgs']:
+                        problems.append(f'{where}: {st["brokenImgs"]} deck icons failed to load')
+                    icon_views += bool(st['tagged'])
                     checked += 1
-        notes.append(f'{checked} tab views across {len(sources)} sources x raw/adjusted')
+        notes.append(f'{checked} tab views across {len(sources)} sources x raw/adjusted '
+                     f'({icon_views} with deck-icon charts)')
+        if not icon_views:
+            problems.append('no tab view showed a deck-icon chart')
         if page.evaluate('location.hash') != '#' + tabs[-1][1]:
             problems.append('opening a tab did not put its slug in the URL')
 
@@ -212,6 +227,27 @@ def browser_checks(base):
     return problems, notes
 
 
+def sprite_check(dist):
+    """Every sprite the page names (an <img> src or a chart's layout.meta.deckIcons) is a
+    real PNG in dist/sprites. Returns (problems, sprites shipped but unused)."""
+    from diff_builds import figures
+    html = (dist / 'index.html').read_text(encoding='utf-8')
+    names = set(re.findall(r'src="sprites/([A-Za-z0-9_-]+)\.png"', html))
+    for f in figures(html):
+        for axis_map in ((f['layout'].get('meta') or {}).get('deckIcons') or {}).values():
+            for sprites in axis_map.values():
+                names.update(sprites)
+    folder = dist / 'sprites'
+    have = {p.stem for p in folder.glob('*.png')} if folder.exists() else set()
+    problems = [f'sprites/{n}.png is referenced but missing' for n in sorted(names - have)]
+    problems += [f'sprites/{n}.png is not a PNG' for n in sorted(names & have)
+                 if (folder / f'{n}.png').read_bytes()[:8] != bytes.fromhex('89504e470d0a1a0a')]
+    if not names:
+        problems.append('the page references no deck sprites at all')
+    # Sprites of decks shown only as scatter labels ship unused: harmless, so only counted.
+    return problems, len(have - names)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--staged', action='store_true')
@@ -225,6 +261,12 @@ def main():
     if missing:
         fail('files', [f'dist/{n} is missing (scripts/build_site.py)' for n in missing])
     ok('files', ', '.join(f'{f.name} {f.stat().st_size / 1e6:.1f} MB' for f in sorted(DIST.glob('*.html'))))
+
+    problems, unused = sprite_check(DIST)
+    if problems:
+        fail('sprites', problems)
+    ok('sprites', f'{len(list((DIST / "sprites").glob("*.png")))} sprites, every reference resolves'
+                  + (f' ({unused} used only by decks shown as scatter labels)' if unused else ''))
 
     pats = leak_patterns()
     hits = []

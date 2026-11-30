@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 from th_api import TrainerHill  # noqa: E402
+from deck_icons import ensure_sprites, parse_icons  # noqa: E402
 
 CUTOFF_EVENT = 'Louisville'          # default window starts at this regional
 SEASON_END_EVENT = 'World Championship'  # season starts the day after the last Worlds
@@ -35,7 +36,6 @@ DEFAULT_ON = [
     'Basic Box', 'Mega Excadrill', 'Slowking', 'Alakazam Dudunsparce',
     'Okidogi Barbaracle', "N's Zoroark", 'Festival Lead', 'Sharpedo Toxtricity', 'Mew Box',
 ]
-SPRITE_URL = 'https://r2.limitlesstcg.net/pokemon/gen9/{}.png'   # Limitless's own deck icons
 SPRITE_DIR = ROOT / 'data' / 'phone' / 'sprites'
 TEMPLATE = ROOT / 'scripts' / 'phone_matchups_template.html'
 OUT = ROOT / 'out' / 'matchups.html'
@@ -59,9 +59,7 @@ def find_dates(th, today):
 
 
 def deck_icons(entry):
-    """Trainer Hill sometimes sends `deck_icons` as one space-separated string."""
-    ic = entry.get('deck_icons') or []
-    return ic.split() if isinstance(ic, str) else list(ic)
+    return parse_icons(entry.get('deck_icons'))
 
 
 def sprites(names, refresh=False):
@@ -71,24 +69,11 @@ def sprites(names, refresh=False):
     does not have (e.g. the "Other" bucket's) is simply left out; the page falls
     back to the deck's initials.
     """
-    import requests
-    SPRITE_DIR.mkdir(parents=True, exist_ok=True)
-    out, missing = {}, []
-    for n in sorted(names):
-        p = SPRITE_DIR / f'{n}.png'
-        if refresh or not p.exists():
-            try:
-                r = requests.get(SPRITE_URL.format(n), timeout=30)
-            except requests.RequestException:
-                r = None
-            if r is None or r.status_code != 200 or not r.content.startswith(b'\x89PNG'):
-                missing.append(n)
-                continue
-            p.write_bytes(r.content)
-        out[n] = 'data:image/png;base64,' + base64.b64encode(p.read_bytes()).decode()
+    have, missing = ensure_sprites(names, SPRITE_DIR, refresh=refresh)
     if missing:
-        print(f'no Limitless sprite for: {missing}')
-    return out
+        print(f'no Limitless sprite for: {sorted(missing)}')
+    return {n: 'data:image/png;base64,' + base64.b64encode((SPRITE_DIR / f'{n}.png').read_bytes()).decode()
+            for n in sorted(have)}
 
 
 def main():
