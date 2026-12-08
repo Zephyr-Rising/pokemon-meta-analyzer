@@ -700,3 +700,12 @@ window had lost ~1,200 more Swiss games, so the data really was still moving.
 2026-11-09: asked to match "the Ideal Hand simulator", I tried a filesystem glob outside the project and then a
 `gh api` listing of the user's second GitHub account. Both were declined; the user gave the path in one line.
 One question would have been cheaper and stayed inside what I had been asked to touch.
+
+
+## A default argument is frozen when the function is defined
+
+2026-12-07: to force a failure I replaced `refresh_site.BUILD_STEPS` on the module, but `pipeline(steps=BUILD_STEPS)`
+had already captured the original list, so the "forced failure" ran the real fetch-build-deploy pipeline. I caught
+it only because a seconds-long test ran past two minutes. Defaults that tests or callers may swap use `None` and
+read the module value at call time. A negative control should also *prove* it took the path it claims (check the
+log for the forced message) before you trust its outcome.
