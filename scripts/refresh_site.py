@@ -6,7 +6,8 @@
 Fail-closed: the steps run in order and the first failure stops the run, so the live
 site keeps its last good build. Before deploying, the built page must say its data runs
 through today; after deploying, the live pages must be byte-identical to the build.
-A failure raises a Windows notification and leaves a log in logs/.
+A failure raises a Windows notification and leaves a log in logs/. It also refuses to
+start while tracked code has uncommitted changes, so only committed code is built and shipped.
 
 Runs fine from Task Scheduler, which has no conda PATH: children use this interpreter's
 python.exe with its environment's folders prepended to PATH.
@@ -160,13 +161,24 @@ def prune_logs():
         old.unlink()
 
 
-def pipeline(log, deploy=True, today=None, steps=BUILD_STEPS, run=run_step, live=confirm_live, state=None):
+def uncommitted_code():
+    """Tracked files (scripts, notebook, ...) that differ from HEAD, so a run never builds or ships
+    someone's half-finished edit under the last commit's name. Untracked files are ignored."""
+    out = subprocess.run(['git', 'diff', '--name-only', 'HEAD', '--', '.', ':(exclude)tasks', ':(exclude)*.md'],
+                         cwd=ROOT, capture_output=True, text=True, creationflags=NO_WINDOW)
+    if out.returncode:
+        raise StepFailed(f'git diff failed: {out.stderr.strip()}')
+    return out.stdout.split()
+
+
+def pipeline(log, deploy=True, today=None, steps=None, run=run_step, live=confirm_live, state=None):
     """Every step or nothing: returns the data date on success, raises StepFailed otherwise.
 
     `state['deployed']` turns True once the deploy step has run, so a later failure (the live
     check) is not reported as 'site unchanged'.
     """
     state = {} if state is None else state
+    steps = BUILD_STEPS if steps is None else steps     # read at call time, not frozen at import
     today = today or dt.date.today()
     index = DIST / 'index.html'
     if index.exists():
@@ -197,6 +209,9 @@ def main(argv=None):
               'deploy': not args.no_deploy}
     with open(log_path, 'w', encoding='utf-8') as log:
         try:
+            dirty = uncommitted_code()
+            if dirty:
+                raise StepFailed(f'uncommitted changes to {", ".join(dirty)}; commit or stash them first')
             through = pipeline(log, deploy=not args.no_deploy, state=status)
             status.update(ok=True, data_through=through.isoformat())
             log.write(f'\nOK: data through {through}{"" if args.no_deploy else ", live"}\n')
