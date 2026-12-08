@@ -1556,3 +1556,30 @@ glance. Display only: no analysis number may change.
       fails `[sprites]`; a page whose icons never attach fails on every one of the 54 icon views
 - [x] Diff vs baseline clean (150 figures, 20 payloads, snapshot; only icon layout keys differ); tests pass;
       production build (through 2026-11-29, 65 sprites / 59 decks), preflight passed; deployed
+
+## 14. Daily automatic refresh (2026-12-07)
+
+User chose: Windows scheduled task on this PC (keeps the git-ignored ledger + keyring token), daily 06:00,
+deploy unattended **only when every check passes**; on failure the live site keeps its last good build and a
+Windows notification fires.
+
+### Plan
+- [ ] `scripts/refresh_site.py`: one command, fail-closed
+  - lock file (no overlap with a manual run or another session in this checkout)
+  - delete `dist/index.html` first, so a run that dies early cannot ship yesterday's page
+  - notebook -> phone page -> build_site -> preflight; stop at the first non-zero exit
+  - freshness gate: refuse to deploy unless `dist/` says "Data through <today>"
+  - deploy, then confirm the live sha256 of both pages equals the build (Pages build + CDN, with retries)
+  - children run with `sys.executable` and the Anaconda dirs prepended (Task Scheduler has no conda PATH;
+    plain `python` there is the Store stub); no user paths in committed code
+  - log per run in `logs/` (git-ignored by the whitelist), keep the last 30; Windows toast on failure
+- [ ] Archetype map refreshes itself when older than its max age (it reached 80 days unattended before);
+      a failed re-pull keeps the old map with a WARN instead of failing the run
+- [ ] Register task: daily 06:00, run only when logged on (keyring), start when available, no overlap, 2 h limit,
+      pythonw so no console window pops up. Registration command stays out of the repo.
+- [ ] Prove it: run via `schtasks /Run` (the task's own environment), then a forced failure that must not deploy
+      and must leave the live hash unchanged
+
+Notes: a failing cell raises, so `run_notebook.py` exits non-zero. The API cache is keyed by window, and the window
+ends today, so a run cannot silently serve stale data. The ledger writes one snapshot per window end and scoring
+already skips overlapping snapshots, so daily builds don't overcount Track Record.

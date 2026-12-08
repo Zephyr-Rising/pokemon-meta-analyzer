@@ -19,12 +19,25 @@ or with The Pokemon Company.
 - `scripts/` holds the analysis modules the notebook imports, their tests, and the publish tools.
 - `tasks/` is the working log: plans, review notes and lessons learned.
 
-The page is a static snapshot: it changes only when the notebook is rerun and the site redeployed.
+The page is a static snapshot, refreshed daily by a scheduled task on the maintainer's PC.
 The header shows the date the data runs through.
 
 ## Publish
 
+One command does everything, and is what the daily task runs:
+
 ```
+python scripts/refresh_site.py              # fetch, build, check, deploy, confirm live
+python scripts/refresh_site.py --no-deploy  # build and check only
+```
+
+It is fail-closed: the first failed step stops the run and the live site keeps its last good
+build. It deploys only if the page's data runs through today, then checks that the live pages
+are byte-identical to the build. Each run leaves a log in `logs/`, and a failure raises a
+Windows notification. The steps it runs, for doing them by hand:
+
+```
+python scripts/run_notebook.py           # fetch + every analysis -> dist/index.html
 python scripts/build_phone_matchups.py   # phone page -> out/matchups.html
 python scripts/build_site.py             # adds it to dist/
 python scripts/preflight.py              # leak scan, JS syntax, headless-browser checks
